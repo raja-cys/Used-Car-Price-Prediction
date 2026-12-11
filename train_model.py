@@ -1,3 +1,4 @@
+
 try:
     import joblib
 except ModuleNotFoundError as exc:
@@ -38,8 +39,11 @@ categorical_columns = X.select_dtypes(
 # Create encoder
 preprocessor = ColumnTransformer(
     transformers=[
-        ("encoder", OneHotEncoder(handle_unknown="ignore"),
-         categorical_columns)
+        (
+            "encoder",
+            OneHotEncoder(handle_unknown="ignore"),
+            categorical_columns
+        )
     ],
     remainder="passthrough"
 )
@@ -49,35 +53,48 @@ X_encoded = preprocessor.fit_transform(X)
 
 print("Original Shape:", X.shape)
 print("Encoded Shape:", X_encoded.shape)
-
 print("Encoding Completed!")
 
-# Split dataset into training and testing data
+# Split dataset
 X_train, X_test, y_train, y_test = train_test_split(
-    X_encoded, y, test_size=0.2, random_state=42
+    X_encoded,
+    y,
+    test_size=0.2,
+    random_state=42
 )
 
-# Create the model
+# Create model
 model = RandomForestRegressor(
     n_estimators=100,
     random_state=42
 )
 
-# Train the model
+# Train model
 model.fit(X_train, y_train)
 
 # Predict car prices
 y_pred = model.predict(X_test)
 
-# Evaluate the model
+# Evaluate model
 mae = mean_absolute_error(y_test, y_pred)
 r2 = r2_score(y_test, y_pred)
 
 print("Model Training Completed!")
 print("Mean Absolute Error:", mae)
 print("R2 Score:", r2)
-# Save trained model and encoder
-joblib.dump(model, "car_price_model.pkl")
-joblib.dump(preprocessor, "preprocessor.pkl")
+
+# Save trained model with compression
+joblib.dump(
+    model,
+    "car_price_model.pkl",
+    compress=3
+)
+
+# Save preprocessor with compression
+joblib.dump(
+    preprocessor,
+    "preprocessor.pkl",
+    compress=3
+)
 
 print("Model Saved Successfully!")
