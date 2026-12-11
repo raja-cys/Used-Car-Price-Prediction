@@ -1,16 +1,28 @@
 
 import importlib
+import sys
+from pathlib import Path
 
 try:
     st = importlib.import_module("streamlit")
 except ModuleNotFoundError as exc:
     raise ModuleNotFoundError(
         "Streamlit is not installed. Install it with: "
-        f"{__import__('sys').executable} -m pip install streamlit"
+        f"{sys.executable} -m pip install streamlit"
     ) from exc
 
 import pandas as pd
 import joblib
+
+
+# Project folder paths
+BASE_DIR = Path(__file__).resolve().parent
+
+MODEL_PATH = BASE_DIR / "car_price_model.pkl"
+PREPROCESSOR_PATH = BASE_DIR / "preprocessor.pkl"
+DATASET_PATH = BASE_DIR / "dataset" / "used_car_dataset_5000_records.csv"
+IMAGE_PATH = BASE_DIR / "car_reference.png"
+
 
 # Page configuration
 st.set_page_config(
@@ -18,6 +30,7 @@ st.set_page_config(
     page_icon="🚗",
     layout="wide"
 )
+
 
 # Button and title design
 st.markdown("""
@@ -50,26 +63,52 @@ h1 {
 </style>
 """, unsafe_allow_html=True)
 
-# Load model and preprocessor
-model = joblib.load("car_price_model.pkl")
-preprocessor = joblib.load("preprocessor.pkl")
+
+# Check required files
+required_files = [
+    MODEL_PATH,
+    PREPROCESSOR_PATH,
+    DATASET_PATH
+]
+
+for file_path in required_files:
+    if not file_path.exists():
+        st.error(f"Required file not found: {file_path.name}")
+        st.stop()
+
+
+# Load compressed model and preprocessor
+try:
+    model = joblib.load(MODEL_PATH)
+    preprocessor = joblib.load(PREPROCESSOR_PATH)
+
+except Exception as exc:
+    st.error(f"Unable to load model files: {exc}")
+    st.stop()
+
 
 # Load dataset
 df = pd.read_csv(
-    "dataset/used_car_dataset_5000_records.csv",
+    DATASET_PATH,
     sep="\t"
 )
+
 
 # Clean dataset values
 df["Brand"] = df["Brand"].astype(str).str.strip()
 df["Model"] = df["Model"].astype(str).str.strip()
 
+
 # Website title
 st.title("Used Car Price Prediction")
-st.image("car_reference.png", width=800)
+
+if IMAGE_PATH.exists():
+    st.image(str(IMAGE_PATH), width=800)
+
 st.write("Enter your car details to estimate its selling price.")
 
-# Brand and Model selection OUTSIDE the form
+
+# Brand and Model selection
 st.subheader("Car Details")
 
 brand = st.selectbox(
@@ -78,6 +117,8 @@ brand = st.selectbox(
     key="selected_brand"
 )
 
+
+# Filter models based on selected brand
 filtered_models = sorted(
     df.loc[df["Brand"] == brand, "Model"].dropna().unique()
 )
@@ -87,6 +128,7 @@ car_model = st.selectbox(
     filtered_models,
     key="selected_model"
 )
+
 
 # Input form
 with st.form("car_details_form"):
@@ -163,6 +205,7 @@ with st.form("car_details_form"):
 
     submit = st.form_submit_button("Predict Car Price")
 
+
 # Prediction
 if submit:
 
@@ -181,48 +224,53 @@ if submit:
         "Accident_History": accident
     }])
 
-    # Preprocess input data
-    encoded_data = preprocessor.transform(input_data)
+    try:
 
-    # Predict car price
-    predicted_price = model.predict(encoded_data)[0]
+        # Preprocess input data
+        encoded_data = preprocessor.transform(input_data)
 
-    # Convert price into lakhs
-    predicted_price_lakhs = predicted_price / 100000
+        # Predict car price
+        predicted_price = model.predict(encoded_data)[0]
 
-    # Display result
-    st.success("Price Prediction Completed!")
+        # Convert price into lakhs
+        predicted_price_lakhs = predicted_price / 100000
 
-    st.subheader("Car Price Estimation")
+        # Display result
+        st.success("Price Prediction Completed!")
 
-    st.metric(
-        label="Estimated Selling Price",
-        value=f"₹ {predicted_price_lakhs:.2f} Lakhs"
-    )
+        st.subheader("Car Price Estimation")
 
-    # Display selected car details
-    st.write("### Selected Car Details")
+        st.metric(
+            label="Estimated Selling Price",
+            value=f"₹ {predicted_price_lakhs:.2f} Lakhs"
+        )
 
-    result_col1, result_col2 = st.columns(2)
+        # Display selected car details
+        st.write("### Selected Car Details")
 
-    with result_col1:
-        st.write(f"**Brand:** {brand}")
-        st.write(f"**Model:** {car_model}")
-        st.write(f"**Manufacturing Year:** {year}")
-        st.write(f"**Kilometres Driven:** {km:,}")
+        result_col1, result_col2 = st.columns(2)
 
-    with result_col2:
-        st.write(f"**Fuel Type:** {fuel}")
-        st.write(f"**Transmission:** {transmission}")
-        st.write(f"**Engine CC:** {engine}")
-        st.write(f"**City:** {city}")
+        with result_col1:
+            st.write(f"**Brand:** {brand}")
+            st.write(f"**Model:** {car_model}")
+            st.write(f"**Manufacturing Year:** {year}")
+            st.write(f"**Kilometres Driven:** {km:,}")
 
-    st.info(
-        f"Estimated price: ₹ {predicted_price:,.0f} "
-        f"(₹ {predicted_price_lakhs:.2f} Lakhs)"
-    )
+        with result_col2:
+            st.write(f"**Fuel Type:** {fuel}")
+            st.write(f"**Transmission:** {transmission}")
+            st.write(f"**Engine CC:** {engine}")
+            st.write(f"**City:** {city}")
 
-    st.caption(
-        "Note: This is an estimated price based on the available dataset. "
-        "Actual market price may vary."
-    )
+        st.info(
+            f"Estimated price: ₹ {predicted_price:,.0f} "
+            f"(₹ {predicted_price_lakhs:.2f} Lakhs)"
+        )
+
+        st.caption(
+            "Note: This is an estimated price based on the available dataset. "
+            "Actual market price may vary."
+        )
+
+    except Exception as exc:
+        st.error(f"Prediction failed: {exc}")
